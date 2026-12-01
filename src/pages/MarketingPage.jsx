@@ -4,6 +4,7 @@ import { Plus, Trash2, Edit, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
 
 export default function MarketingPage() {
   const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'settings' | 'faqs' | 'pages' | 'plans'
@@ -1267,7 +1268,7 @@ export default function MarketingPage() {
                           }}
                         >
                           {pageForm.contentMarkdown ? (
-                            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+                            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, rehypeSanitize]}>
                               {pageForm.contentMarkdown}
                             </ReactMarkdown>
                           ) : (

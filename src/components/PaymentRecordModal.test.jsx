@@ -6,7 +6,7 @@ test('admin reviews the precise submission loaded in the payment record', async 
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, order, submissions: [], lab: { labName: 'Test Lab' } }) });
   const approve = jest.fn().mockResolvedValue();
   render(<PaymentRecordModal orderId="order-1" apiBase="" token="admin-token" admin onClose={() => {}} onApprove={approve} onReject={jest.fn()} />);
-  fireEvent.click(await screen.findByText('Approve & fulfill'));
+  fireEvent.click(await screen.findByText(/Approve & Fulfill/));
   await waitFor(() => expect(approve).toHaveBeenCalledWith(expect.objectContaining({ currentPaymentSubmissionId: 'submission-2' })));
-  expect(screen.getByText('Lab: Test Lab')).toBeInTheDocument();
+  expect(screen.getByText('Test Lab')).toBeInTheDocument(); // shown under the "Lab" label
 });

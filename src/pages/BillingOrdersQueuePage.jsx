@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import PaymentRecordModal from '../components/PaymentRecordModal';
 import ErrorBoundary from '../components/ErrorBoundary';
 
-const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:5001';
+import { API_BASE_URL as API_BASE } from '../api';
 
 const BillingOrdersQueuePage = () => {
   const [orders, setOrders] = useState([]);
@@ -40,18 +40,22 @@ const BillingOrdersQueuePage = () => {
     fetchOrders();
   }, [fetchOrders]);
 
+  const postVerify = (orderId, body) => fetch(`${API_BASE}/api/admin/billing/orders/${orderId}/verify-payment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  }).then((res) => res.json());
+
   const handleVerify = async (orderId) => {
     if (!window.confirm("Confirm payment verification and fulfill subscription/credits for this lab?")) return;
     try {
-      const res = await fetch(`${API_BASE}/api/admin/billing/orders/${orderId}/verify-payment`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ notes: "Verified by Admin" }),
-      });
-      const data = await res.json();
+      let data = await postVerify(orderId, { notes: "Verified by Admin" });
+      if (!data.success && data.code === 'NO_PAYMENT_SUBMITTED') {
+        // No receipt/reference from the lab: activating would be free. Require an explicit reason.
+        const note = window.prompt(`${data.message}\n\nReason for activating without a payment (e.g. "Complimentary – partner lab"):`);
+        if (!note || !note.trim()) return;
+        data = await postVerify(orderId, { notes: note.trim(), allowWithoutProof: true });
+      }
       if (data.success) {
         setFeedback({ type: 'success', message: `Order ${data.order.orderNumber} verified and fulfilled!` });
         fetchOrders();
@@ -89,15 +93,46 @@ const BillingOrdersQueuePage = () => {
   };
 
   const reviewSubmission = async (order, approved, reason = '') => {
-    if (approved && !window.confirm('Confirm that this bank transfer was received and activate this purchase?')) return;
+    let amountReceivedPaisa;
+    if (approved) {
+      // Record what actually arrived in the bank; the server refuses underpayments.
+      const expected = (order.totalAmountPaisa / 100).toString();
+      const entered = window.prompt(`Amount received in the bank (NPR). Order total: NPR ${Number(expected).toLocaleString()}`, expected);
+      if (entered === null) return;
+      const npr = Number(String(entered).replace(/,/g, ''));
+      if (!Number.isFinite(npr) || npr < 0) { setFeedback({ type: 'error', message: 'Enter the amount received as a number.' }); return; }
+      amountReceivedPaisa = Math.round(npr * 100);
+    }
     const response = await fetch(`${API_BASE}/api/admin/billing/orders/${order._id}/${approved ? 'verify-payment' : 'reject-payment'}`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ submissionId: order.currentPaymentSubmissionId, reason, notes: 'Verified by admin against bank transfer' }),
+      body: JSON.stringify({ submissionId: order.currentPaymentSubmissionId, reason, notes: 'Verified by admin against bank transfer', ...(approved ? { amountReceivedPaisa } : {}) }),
     });
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.message || 'Review failed.');
     setRecordId(null); fetchOrders();
     setFeedback({ type: 'success', message: approved ? 'Payment approved and purchase activated.' : 'Payment rejected. The lab can correct and resubmit.' });
+  };
+
+  // Reverses a paid order: ends the subscription it created, or removes its unused top-up credits.
+  // Return the money itself through the bank / Khalti dashboard and note that transaction here.
+  const handleRefund = async (order) => {
+    const reason = window.prompt(`Refund order ${order.orderNumber} (NPR ${(order.totalAmountPaisa / 100).toLocaleString()})?\n\nThis ends the plan or removes the unused credits it granted. Reason:`);
+    if (!reason || !reason.trim()) return;
+    const refundReference = window.prompt('Bank / Khalti refund transaction reference (optional):') || '';
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/billing/orders/${order._id}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ reason: reason.trim(), refundReference: refundReference.trim() }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.message || 'Refund failed.');
+      const used = data.order?.metadata?.refund?.creditsAlreadyUsed;
+      setFeedback({ type: 'success', message: `Order ${order.orderNumber} refunded.${used ? ` ${used} credit(s) were already used and could not be taken back.` : ''}` });
+      fetchOrders();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Refund failed.' });
+    }
   };
 
   return (
@@ -125,7 +160,7 @@ const BillingOrdersQueuePage = () => {
 
       {/* Filter tabs */}
       <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', overflowX: 'auto', paddingBottom: '4px' }}>
-        {['payment_submitted', 'pending_payment', 'paid', 'payment_failed', ''].map((st) => (
+        {['payment_submitted', 'pending_payment', 'paid', 'payment_failed', 'refunded', ''].map((st) => (
           <button
             key={st}
             onClick={() => setFilterStatus(st)}
@@ -266,8 +301,18 @@ const BillingOrdersQueuePage = () => {
                           Reject
                         </button>
                       </div>
+                    ) : ord.status === 'paid' ? (
+                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' }}>
+                        <span style={{ fontSize: '12px', color: '#94a3b8' }}>Processed</span>
+                        <button
+                          onClick={() => handleRefund(ord)}
+                          style={{ padding: '6px 12px', background: '#fff', color: '#b91c1c', border: '1px solid #fca5a5', borderRadius: '6px', cursor: 'pointer', fontWeight: 600, fontSize: '12px', whiteSpace: 'nowrap' }}
+                        >
+                          Refund
+                        </button>
+                      </div>
                     ) : (
-                      <div style={{ fontSize: '12px', color: '#94a3b8', display: 'block', marginTop: '2px' }}>{ord.status === 'payment_submitted' ? 'Awaiting review' : 'Processed'}</div>
+                      <div style={{ fontSize: '12px', color: '#94a3b8', display: 'block', marginTop: '2px' }}>{ord.status === 'payment_submitted' ? 'Awaiting review' : ord.status === 'refunded' ? 'Refunded' : 'Processed'}</div>
                     )}
                   </td>
                 </tr>
