@@ -212,6 +212,19 @@ const PaymentRecordModal = ({ orderId, apiBase, token, admin = false, onClose, o
               )}
             </div>
 
+            {admin && data.duplicateWarnings?.length > 0 && (
+              <div role="alert" style={{ background: '#fff7ed', border: '1px solid #fdba74', color: '#9a3412', borderRadius: '8px', padding: '12px 14px', margin: '0 4px 16px', fontSize: '14px' }}>
+                <strong>Check before approving:</strong> this {data.duplicateWarnings.some(w => w.matchedOn === 'receipt_file') ? 'receipt file' : 'payment reference'} was also used on other orders.
+                <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
+                  {data.duplicateWarnings.map((w, i) => (
+                    <li key={`${w.orderId}-${i}`}>
+                      {w.orderNumber || w.orderId} ({String(w.orderStatus || '').replaceAll('_', ' ')}) · same {w.matchedOn === 'receipt_file' ? 'receipt file' : `reference "${w.paymentReference}"`} · {w.sameLab ? 'same lab' : 'a different lab'}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <div style={{ padding: '0 4px' }}>
               <h3 style={{ fontSize: '16px', color: '#1e293b', marginBottom: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>Payment Method</h3>
               <p><strong>Method:</strong> {order.paymentDetailsSnapshot?.name || (order.paymentMethod === 'khalti' ? 'Khalti' : 'Bank transfer')}</p>
