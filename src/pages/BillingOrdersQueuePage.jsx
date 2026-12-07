@@ -116,7 +116,7 @@ const BillingOrdersQueuePage = () => {
   // Reverses a paid order: ends the subscription it created, or removes its unused top-up credits.
   // Return the money itself through the bank / Khalti dashboard and note that transaction here.
   const handleRefund = async (order) => {
-    const reason = window.prompt(`Refund order ${order.orderNumber} (NPR ${(order.totalAmountPaisa / 100).toLocaleString()})?\n\nThis ends the plan or removes the unused credits it granted. Reason:`);
+    const reason = window.prompt(`Refund order ${order.orderNumber} (NPR ${(order.totalAmountPaisa / 100).toLocaleString()})?\n\nThis ends the plan or removes the unused credits it granted. If it was an upgrade, the lab's previous plan comes back for its remaining time. Reason:`);
     if (!reason || !reason.trim()) return;
     const refundReference = window.prompt('Bank / Khalti refund transaction reference (optional):') || '';
     try {
@@ -128,7 +128,9 @@ const BillingOrdersQueuePage = () => {
       const data = await res.json();
       if (!data.success) throw new Error(data.message || 'Refund failed.');
       const used = data.order?.metadata?.refund?.creditsAlreadyUsed;
-      setFeedback({ type: 'success', message: `Order ${order.orderNumber} refunded.${used ? ` ${used} credit(s) were already used and could not be taken back.` : ''}` });
+      const restored = data.order?.metadata?.refund?.restoredTermEndDate;
+      const restoredText = restored ? ` The lab's previous plan was restored until ${new Date(restored).toLocaleDateString()}.` : '';
+      setFeedback({ type: 'success', message: `Order ${order.orderNumber} refunded.${restoredText}${used ? ` ${used} credit(s) were already used and could not be taken back.` : ''}` });
       fetchOrders();
     } catch (err) {
       setFeedback({ type: 'error', message: err.message || 'Refund failed.' });

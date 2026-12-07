@@ -56,10 +56,10 @@ export default function MarketingPage() {
   const [creditPacks, setCreditPacks] = useState([]);
   const [plansLoading, setPlansLoading] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
-  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, displayOrder: 1 });
+  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
   const [showEditPlanModal, setShowEditPlanModal] = useState(false);
   const [, setEditingPlan] = useState(null);
-  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, displayOrder: 1 });
+  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
   const [planSaving, setPlanSaving] = useState(false);
   const [editingCreditPack, setEditingCreditPack] = useState(null);
   const [showCreditPackModal, setShowCreditPackModal] = useState(false);
@@ -308,6 +308,9 @@ export default function MarketingPage() {
   };
 
   // Subscription Plan handlers
+  // Empty storage is sent as null so the server can refuse to publish a plan without it.
+  const storageGbOrNull = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
+
   const handleCreatePlan = async (e) => {
     e.preventDefault();
     setPlanSaving(true);
@@ -320,6 +323,7 @@ export default function MarketingPage() {
         monthlyIncludedCredits: Number(newPlanForm.monthlyIncludedCredits) || 0,
         isUnlimited: newPlanForm.isUnlimited || false,
         includesAi: Boolean(newPlanForm.includesAi),
+        storageLimitGb: storageGbOrNull(newPlanForm.storageLimitGb),
         displayOrder: Number(newPlanForm.displayOrder) || 1,
       };
       const data = await apiRequest('/api/admin/billing/plans', {
@@ -333,7 +337,7 @@ export default function MarketingPage() {
         });
       }
       setShowNewPlanModal(false);
-      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, displayOrder: 1 });
+      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
       fetchPlansAndCreditPacks();
     } catch (err) {
       alert(err.message || 'Failed to create plan.');
@@ -353,6 +357,7 @@ export default function MarketingPage() {
       monthlyIncludedCredits: currentVersion.monthlyIncludedCredits || 0,
       isUnlimited: currentVersion.isUnlimited || false,
       includesAi: Boolean(currentVersion.includesAi),
+      storageLimitGb: currentVersion.storageLimitGb ?? '',
       displayOrder: currentVersion.displayOrder || 1,
     });
     setShowEditPlanModal(true);
@@ -372,6 +377,7 @@ export default function MarketingPage() {
           monthlyIncludedCredits: Number(editPlanForm.monthlyIncludedCredits) || 0,
           isUnlimited: editPlanForm.isUnlimited || false,
           includesAi: Boolean(editPlanForm.includesAi),
+          storageLimitGb: storageGbOrNull(editPlanForm.storageLimitGb),
           displayOrder: Number(editPlanForm.displayOrder) || 1,
         }),
       });
@@ -1421,6 +1427,7 @@ export default function MarketingPage() {
                     <th>Monthly Price (NPR)</th>
                     <th>Included Credits</th>
                     <th>AI Included</th>
+                    <th>Storage</th>
                     <th>Display Order</th>
                     <th>Active Version</th>
                     <th>Actions</th>
@@ -1429,11 +1436,11 @@ export default function MarketingPage() {
                 <tbody>
                   {plansLoading ? (
                     <tr>
-                      <td colSpan="8" className="empty">Loading subscription plans...</td>
+                      <td colSpan="9" className="empty">Loading subscription plans...</td>
                     </tr>
                   ) : plans.length === 0 ? (
                     <tr>
-                      <td colSpan="8" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
+                      <td colSpan="9" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
                     </tr>
                   ) : (
                     plans.map((item) => {
@@ -1457,6 +1464,7 @@ export default function MarketingPage() {
                               </span>
                             )}
                           </td>
+                          <td>{ver.storageLimitGb === null || ver.storageLimitGb === undefined ? <span style={{ color: '#B45309' }}>Not set</span> : `${ver.storageLimitGb} GB`}</td>
                           <td>{ver.displayOrder || 1}</td>
                           <td>
                             {planInfo.isArchived ? (
@@ -1741,6 +1749,22 @@ export default function MarketingPage() {
                     </div>
                   </div>
 
+                  <div>
+                    <label htmlFor="newPlanForm-storage" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>File Storage (GB)</label>
+                    <input
+                      id="newPlanForm-storage"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={newPlanForm.storageLimitGb}
+                      onChange={(e) => setNewPlanForm({ ...newPlanForm, storageLimitGb: e.target.value })}
+                      placeholder="e.g. 60 (0 = no uploads)"
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
+                      required
+                    />
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
+                  </div>
+
                   <div style={{ margin: '10px 0' }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
                       <input
@@ -1877,6 +1901,22 @@ export default function MarketingPage() {
                       onChange={(e) => setEditPlanForm({ ...editPlanForm, displayOrder: Number(e.target.value) || 1 })}
                       style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
                     />
+                  </div>
+
+                  <div>
+                    <label htmlFor="editPlanForm-storage" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>File Storage (GB)</label>
+                    <input
+                      id="editPlanForm-storage"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={editPlanForm.storageLimitGb}
+                      onChange={(e) => setEditPlanForm({ ...editPlanForm, storageLimitGb: e.target.value })}
+                      placeholder="e.g. 60 (0 = no uploads)"
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
+                      required
+                    />
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
                   </div>
 
                   <div style={{ margin: '10px 0' }}>
