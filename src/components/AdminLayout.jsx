@@ -1,6 +1,6 @@
 import { clearQueryCache } from "../hooks/useCachedQuery";
 import React, { useEffect } from 'react';
-import { Building2, FlaskConical, Globe, LayoutDashboard, LogOut, ShieldCheck, CreditCard, Mail } from 'lucide-react';
+import { Building2, FlaskConical, Globe, LayoutDashboard, LogOut, ShieldCheck, CreditCard, Mail, Bot, KeyRound } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 const links = [
@@ -12,6 +12,8 @@ const links = [
   ['/payment-settings', CreditCard, 'Payment Settings'],
   ['/email-settings', Mail, 'Email & Alerts'],
   ['/marketing', Globe, 'Marketing'],
+  ['/ai-guides', Bot, 'AI Knowledge Base'],
+  ['/account-security', KeyRound, 'Account Security'],
 ];
 
 const AdminLayout = ({ children }) => {
@@ -22,7 +24,7 @@ const AdminLayout = ({ children }) => {
     window.addEventListener('dlabmate:admin-session-expired', expired);
     return () => window.removeEventListener('dlabmate:admin-session-expired', expired);
   }, [location, navigate]);
-  const logout = () => { localStorage.removeItem('adminToken'); clearQueryCache(); navigate('/login', { replace: true }); };
+  const logout = () => { localStorage.removeItem('adminToken'); localStorage.removeItem('adminRole'); clearQueryCache(); navigate('/login', { replace: true }); };
   return (
     <div className="admin-app">
       <aside className="admin-sidebar">
