@@ -9,7 +9,11 @@ export const adminHeaders = (json = true) => ({
 export const apiRequest = async (path, options = {}) => {
   const response = await fetch(apiUrl(path), { ...options, headers: { ...adminHeaders(options.body !== undefined), ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401 || response.status === 403) {
+  // Sign out only when the session itself is invalid. A 403 for a superadmin-only action
+  // (code SUPERADMIN_REQUIRED) must just show its message.
+  const sessionEnded = response.status === 401
+    || (response.status === 403 && data.code !== 'SUPERADMIN_REQUIRED' && /Admins only|Invalid or expired|token missing/i.test(data.message || ''));
+  if (sessionEnded) {
     localStorage.removeItem('adminToken'); clearQueryCache();
     window.dispatchEvent(new Event('dlabmate:admin-session-expired'));
   }

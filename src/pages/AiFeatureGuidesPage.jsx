@@ -137,18 +137,38 @@ export default function AiFeatureGuidesPage() {
     }
   };
 
-  const handleDeleteGuide = async (id, title) => {
-    if (!window.confirm(`Are you sure you want to delete the guide for "${title}"? The AI assistant will no longer reference this guide.`)) {
+  const handleDeleteGuide = async (guide) => {
+    const question = guide.isBuiltIn
+      ? `"${guide.title}" is a built-in guide, so it will be switched off instead of deleted. Milo will stop using it. Continue?`
+      : `Are you sure you want to delete the guide for "${guide.title}"? The AI assistant will no longer reference this guide.`;
+    if (!window.confirm(question)) {
       return;
     }
 
     try {
-      await apiRequest(`/api/admin/feature-guides/${id}`, {
+      await apiRequest(`/api/admin/feature-guides/${guide._id}`, {
         method: 'DELETE',
       });
       fetchGuides();
     } catch (err) {
       alert(err.message || 'Failed to delete guide.');
+    }
+  };
+
+  // A newer built-in text exists for a guide an admin edited: replace the admin's text with it.
+  const [comparingIds, setComparingIds] = useState(new Set());
+  const toggleCompare = (id) => setComparingIds((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const handleUseBuiltIn = async (guide) => {
+    if (!window.confirm(`Replace your edited text for "${guide.title}" with the newest built-in version? Your changes to this guide will be lost.`)) return;
+    try {
+      await apiRequest(`/api/admin/feature-guides/${guide._id}/use-built-in`, { method: 'POST' });
+      fetchGuides();
+    } catch (err) {
+      alert(err.message || 'Failed to switch to the built-in version.');
     }
   };
 
@@ -302,7 +322,33 @@ export default function AiFeatureGuidesPage() {
                       >
                         {guide.isActive ? '● Active in AI' : '○ Disabled'}
                       </button>
+                      <span className="guide-origin" title="Built-in guides are kept up to date automatically unless an admin edits them.">
+                        {!guide.isBuiltIn ? 'Added by admin' : guide.editedByAdmin || !guide.builtInVersion ? 'Built-in, edited by admin' : 'Built-in'}
+                      </span>
                     </div>
+
+                    {guide.builtInUpdate && (
+                      <div className="guide-update" role="status">
+                        <strong>Newer built-in version available</strong>
+                        <span>This guide was edited here, so DLabMate's updated text (version {guide.builtInUpdate.version}) is not used yet.</span>
+                        <div className="guide-update-actions">
+                          <button type="button" onClick={() => toggleCompare(guide._id)}>
+                            {comparingIds.has(guide._id) ? 'Hide new version' : 'View new version'}
+                          </button>
+                          <button type="button" className="guide-update-primary" onClick={() => handleUseBuiltIn(guide)}>
+                            Use built-in version
+                          </button>
+                        </div>
+                        {comparingIds.has(guide._id) && (
+                          <div className="guide-update-text">
+                            <p><strong>{guide.builtInUpdate.title}</strong></p>
+                            {guide.builtInUpdate.navigationPath && <p>Path: {guide.builtInUpdate.navigationPath}</p>}
+                            <p>{guide.builtInUpdate.summary}</p>
+                            <pre>{guide.builtInUpdate.instructions}</pre>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {guide.navigationPath && (
                       <div style={{ fontSize: '13px', color: 'var(--teal-dark)', fontWeight: '700', marginBottom: '8px' }}>
@@ -358,7 +404,7 @@ export default function AiFeatureGuidesPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteGuide(guide._id, guide.title)}
+                      onClick={() => handleDeleteGuide(guide)}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
