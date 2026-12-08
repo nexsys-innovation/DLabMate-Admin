@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
+import StaffLimitSettingsCard from '../components/StaffLimitSettingsCard';
 
 export default function MarketingPage() {
   const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'settings' | 'faqs' | 'pages' | 'plans'
@@ -56,10 +57,10 @@ export default function MarketingPage() {
   const [creditPacks, setCreditPacks] = useState([]);
   const [plansLoading, setPlansLoading] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
-  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
+  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', allowedAdditionalStaff: '', displayOrder: 1 });
   const [showEditPlanModal, setShowEditPlanModal] = useState(false);
   const [, setEditingPlan] = useState(null);
-  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
+  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', allowedAdditionalStaff: '', displayOrder: 1 });
   const [planSaving, setPlanSaving] = useState(false);
   const [editingCreditPack, setEditingCreditPack] = useState(null);
   const [showCreditPackModal, setShowCreditPackModal] = useState(false);
@@ -324,6 +325,7 @@ export default function MarketingPage() {
         isUnlimited: newPlanForm.isUnlimited || false,
         includesAi: Boolean(newPlanForm.includesAi),
         storageLimitGb: storageGbOrNull(newPlanForm.storageLimitGb),
+        allowedAdditionalStaff: storageGbOrNull(newPlanForm.allowedAdditionalStaff),
         displayOrder: Number(newPlanForm.displayOrder) || 1,
       };
       const data = await apiRequest('/api/admin/billing/plans', {
@@ -337,7 +339,7 @@ export default function MarketingPage() {
         });
       }
       setShowNewPlanModal(false);
-      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
+      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', allowedAdditionalStaff: '', displayOrder: 1 });
       fetchPlansAndCreditPacks();
     } catch (err) {
       alert(err.message || 'Failed to create plan.');
@@ -358,6 +360,7 @@ export default function MarketingPage() {
       isUnlimited: currentVersion.isUnlimited || false,
       includesAi: Boolean(currentVersion.includesAi),
       storageLimitGb: currentVersion.storageLimitGb ?? '',
+      allowedAdditionalStaff: currentVersion.allowedAdditionalStaff ?? '',
       displayOrder: currentVersion.displayOrder || 1,
     });
     setShowEditPlanModal(true);
@@ -378,6 +381,7 @@ export default function MarketingPage() {
           isUnlimited: editPlanForm.isUnlimited || false,
           includesAi: Boolean(editPlanForm.includesAi),
           storageLimitGb: storageGbOrNull(editPlanForm.storageLimitGb),
+          allowedAdditionalStaff: storageGbOrNull(editPlanForm.allowedAdditionalStaff),
           displayOrder: Number(editPlanForm.displayOrder) || 1,
         }),
       });
@@ -1390,6 +1394,7 @@ export default function MarketingPage() {
       {/* --- TAB 5: PLANS & CREDIT TOP-UPS --- */}
       {activeTab === 'plans' && (
         <section className="data-panel" style={{ padding: '24px' }}>
+          <StaffLimitSettingsCard />
           {/* Subscription Plans Section */}
           <div style={{ marginBottom: '32px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -1428,6 +1433,7 @@ export default function MarketingPage() {
                     <th>Included Credits</th>
                     <th>AI Included</th>
                     <th>Storage</th>
+                    <th>Staff</th>
                     <th>Display Order</th>
                     <th>Active Version</th>
                     <th>Actions</th>
@@ -1440,7 +1446,7 @@ export default function MarketingPage() {
                     </tr>
                   ) : plans.length === 0 ? (
                     <tr>
-                      <td colSpan="9" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
+                      <td colSpan="10" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
                     </tr>
                   ) : (
                     plans.map((item) => {
@@ -1465,6 +1471,7 @@ export default function MarketingPage() {
                             )}
                           </td>
                           <td>{ver.storageLimitGb === null || ver.storageLimitGb === undefined ? <span style={{ color: '#B45309' }}>Not set</span> : `${ver.storageLimitGb} GB`}</td>
+                          <td>{ver.allowedAdditionalStaff === null || ver.allowedAdditionalStaff === undefined ? <span style={{ color: '#B45309' }} title="Not set means no staff logins">Not set (0)</span> : ver.allowedAdditionalStaff}</td>
                           <td>{ver.displayOrder || 1}</td>
                           <td>
                             {planInfo.isArchived ? (
@@ -1765,6 +1772,21 @@ export default function MarketingPage() {
                     <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
                   </div>
 
+                  <div>
+                    <label htmlFor="newPlanForm-staff" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>Allowed Staff (besides the owner)</label>
+                    <input
+                      id="newPlanForm-staff"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={newPlanForm.allowedAdditionalStaff}
+                      onChange={(e) => setNewPlanForm({ ...newPlanForm, allowedAdditionalStaff: e.target.value })}
+                      placeholder="e.g. 5 (empty or 0 = no staff logins)"
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
+                    />
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Staff logins a lab on this plan may add (Lab Team Accounts). Labs already subscribed keep their number until they renew; if a renewal lowers it, the owner gets 7 days to remove staff.</div>
+                  </div>
+
                   <div style={{ margin: '10px 0' }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
                       <input
@@ -1917,6 +1939,21 @@ export default function MarketingPage() {
                       required
                     />
                     <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="editPlanForm-staff" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>Allowed Staff (besides the owner)</label>
+                    <input
+                      id="editPlanForm-staff"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={editPlanForm.allowedAdditionalStaff}
+                      onChange={(e) => setEditPlanForm({ ...editPlanForm, allowedAdditionalStaff: e.target.value })}
+                      placeholder="e.g. 5 (empty or 0 = no staff logins)"
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
+                    />
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Staff logins a lab on this plan may add (Lab Team Accounts). Labs already subscribed keep their number until they renew; if a renewal lowers it, the owner gets 7 days to remove staff.</div>
                   </div>
 
                   <div style={{ margin: '10px 0' }}>
