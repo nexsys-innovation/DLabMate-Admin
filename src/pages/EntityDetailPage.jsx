@@ -39,12 +39,12 @@ const EntityDetailPage = ({ type }) => {
         {data.staffLimit && <p>Staff: {data.staffLimit.used} of {data.staffLimit.allowed}{data.staffLimit.overLimit ? ' (over the plan limit)' : ''}</p>}
         {data.team.length ? (
           <table className="data-table">
-            <thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
             <tbody>
               {data.team.map((member) => (
                 <tr key={member.membershipId}>
                   <td>{member.name || '—'}</td>
-                  <td>{member.email || (member.username ? `Username: ${member.username}` : '—')}</td>
+                  <td>{member.email || '—'}</td>
                   <td>{member.roleLabel}</td>
                   <td>{member.status}</td>
                   <td>{member.lastLoginAt ? new Date(member.lastLoginAt).toLocaleDateString() : '—'}</td>
