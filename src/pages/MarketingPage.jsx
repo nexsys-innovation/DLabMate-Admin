@@ -57,10 +57,10 @@ export default function MarketingPage() {
   const [creditPacks, setCreditPacks] = useState([]);
   const [plansLoading, setPlansLoading] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
-  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', allowedAdditionalStaff: '', displayOrder: 1 });
+  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
   const [showEditPlanModal, setShowEditPlanModal] = useState(false);
   const [, setEditingPlan] = useState(null);
-  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', allowedAdditionalStaff: '', displayOrder: 1 });
+  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
   const [planSaving, setPlanSaving] = useState(false);
   const [editingCreditPack, setEditingCreditPack] = useState(null);
   const [showCreditPackModal, setShowCreditPackModal] = useState(false);
@@ -324,7 +324,8 @@ export default function MarketingPage() {
         monthlyIncludedCredits: Number(newPlanForm.monthlyIncludedCredits) || 0,
         isUnlimited: newPlanForm.isUnlimited || false,
         includesAi: Boolean(newPlanForm.includesAi),
-        storageLimitGb: storageGbOrNull(newPlanForm.storageLimitGb),
+        storageLimitGb: newPlanForm.storageUnlimited ? null : storageGbOrNull(newPlanForm.storageLimitGb),
+        storageUnlimited: Boolean(newPlanForm.storageUnlimited),
         allowedAdditionalStaff: storageGbOrNull(newPlanForm.allowedAdditionalStaff),
         displayOrder: Number(newPlanForm.displayOrder) || 1,
       };
@@ -339,7 +340,7 @@ export default function MarketingPage() {
         });
       }
       setShowNewPlanModal(false);
-      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', allowedAdditionalStaff: '', displayOrder: 1 });
+      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
       fetchPlansAndCreditPacks();
     } catch (err) {
       alert(err.message || 'Failed to create plan.');
@@ -360,6 +361,7 @@ export default function MarketingPage() {
       isUnlimited: currentVersion.isUnlimited || false,
       includesAi: Boolean(currentVersion.includesAi),
       storageLimitGb: currentVersion.storageLimitGb ?? '',
+      storageUnlimited: Boolean(currentVersion.storageUnlimited),
       allowedAdditionalStaff: currentVersion.allowedAdditionalStaff ?? '',
       displayOrder: currentVersion.displayOrder || 1,
     });
@@ -380,7 +382,8 @@ export default function MarketingPage() {
           monthlyIncludedCredits: Number(editPlanForm.monthlyIncludedCredits) || 0,
           isUnlimited: editPlanForm.isUnlimited || false,
           includesAi: Boolean(editPlanForm.includesAi),
-          storageLimitGb: storageGbOrNull(editPlanForm.storageLimitGb),
+          storageLimitGb: editPlanForm.storageUnlimited ? null : storageGbOrNull(editPlanForm.storageLimitGb),
+          storageUnlimited: Boolean(editPlanForm.storageUnlimited),
           allowedAdditionalStaff: storageGbOrNull(editPlanForm.allowedAdditionalStaff),
           displayOrder: Number(editPlanForm.displayOrder) || 1,
         }),
@@ -1470,7 +1473,7 @@ export default function MarketingPage() {
                               </span>
                             )}
                           </td>
-                          <td>{ver.storageLimitGb === null || ver.storageLimitGb === undefined ? <span style={{ color: '#B45309' }}>Not set</span> : `${ver.storageLimitGb} GB`}</td>
+                          <td>{ver.storageUnlimited ? 'Unlimited (fair use)' : ver.storageLimitGb === null || ver.storageLimitGb === undefined ? <span style={{ color: '#B45309' }}>Not set</span> : `${ver.storageLimitGb} GB`}</td>
                           <td>{ver.allowedAdditionalStaff === null || ver.allowedAdditionalStaff === undefined ? <span style={{ color: '#B45309' }} title="Not set means no staff logins">Not set (0)</span> : ver.allowedAdditionalStaff}</td>
                           <td>{ver.displayOrder || 1}</td>
                           <td>
@@ -1763,12 +1766,22 @@ export default function MarketingPage() {
                       type="number"
                       min="0"
                       step="1"
-                      value={newPlanForm.storageLimitGb}
+                      value={newPlanForm.storageUnlimited ? '' : newPlanForm.storageLimitGb}
                       onChange={(e) => setNewPlanForm({ ...newPlanForm, storageLimitGb: e.target.value })}
-                      placeholder="e.g. 60 (0 = no uploads)"
+                      placeholder={newPlanForm.storageUnlimited ? 'Unlimited (fair use)' : 'e.g. 60 (0 = no uploads)'}
                       style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
-                      required
+                      disabled={newPlanForm.storageUnlimited}
+                      required={!newPlanForm.storageUnlimited}
                     />
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer', marginTop: '6px' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(newPlanForm.storageUnlimited)}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, storageUnlimited: e.target.checked })}
+                      />
+                      <span>Unlimited storage (fair use)</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Labs see "Unlimited". Uploads still stop at the hidden fair-use cap (STORAGE_FAIR_USE_GB on the server, 2,000 GB by default).</div>
                     <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
                   </div>
 
@@ -1932,12 +1945,22 @@ export default function MarketingPage() {
                       type="number"
                       min="0"
                       step="1"
-                      value={editPlanForm.storageLimitGb}
+                      value={editPlanForm.storageUnlimited ? '' : editPlanForm.storageLimitGb}
                       onChange={(e) => setEditPlanForm({ ...editPlanForm, storageLimitGb: e.target.value })}
-                      placeholder="e.g. 60 (0 = no uploads)"
+                      placeholder={editPlanForm.storageUnlimited ? 'Unlimited (fair use)' : 'e.g. 60 (0 = no uploads)'}
                       style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
-                      required
+                      disabled={editPlanForm.storageUnlimited}
+                      required={!editPlanForm.storageUnlimited}
                     />
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer', marginTop: '6px' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editPlanForm.storageUnlimited)}
+                        onChange={(e) => setEditPlanForm({ ...editPlanForm, storageUnlimited: e.target.checked })}
+                      />
+                      <span>Unlimited storage (fair use)</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Labs see "Unlimited". Uploads still stop at the hidden fair-use cap (STORAGE_FAIR_USE_GB on the server, 2,000 GB by default).</div>
                     <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
                   </div>
 
