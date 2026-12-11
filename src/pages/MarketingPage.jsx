@@ -461,7 +461,7 @@ export default function MarketingPage() {
       <header className="page-header">
         <div>
           <h2>Marketing & Billing Content Management</h2>
-          <p className="subtitle">Manage website leads, site settings, FAQs, CMS pages, subscription plans, and top-up credit packs directly from MongoDB.</p>
+          <p className="subtitle">Manage website leads, site settings, FAQs, CMS pages and subscription plans.</p>
         </div>
       </header>
 

@@ -13,7 +13,10 @@ const VerificationReviewPage = () => {
   const review = query.data ?? null;
   
   const openDocument = async (document) => { try { const data = await apiRequest(`/api/admin/verification-documents/${document.id}/access`, { method: 'POST' }); setPreview({ ...document, url: data.url }); } catch (e) { setError(e.message); } };
-  const decide = async (decision) => { if (decision === 'reject' && !reason.trim()) { setError('Enter a rejection reason.'); return; } setBusy(true); setError(''); try { await apiRequest(`/api/admin/verification-submissions/${submissionId}/${decision}`, { method: 'PATCH', body: JSON.stringify({ reason: reason.trim() }) }); navigate('/verification'); } catch (e) { setError(e.message); setBusy(false); } };
+  const decide = async (decision) => { if (decision === 'reject' && !reason.trim()) { setError('Enter a rejection reason.'); return; }
+    // The decision is final and emails the account, so ask once (QA, Dec 2026).
+    if (!window.confirm(decision === 'approve' ? 'Approve this verification? The account is verified and its free trial starts.' : 'Reject this submission? The account is told the reason and must submit again.')) return;
+    setBusy(true); setError(''); try { await apiRequest(`/api/admin/verification-submissions/${submissionId}/${decision}`, { method: 'PATCH', body: JSON.stringify({ reason: reason.trim() }) }); navigate('/verification'); } catch (e) { setError(e.message); setBusy(false); } };
   if (query.error && query.data === undefined) return <QueryNotice error={query.error} refresh={query.refresh} hasData={false} />;
   if (error && !review) return <div className="form-error">{error}</div>; if (!review) return <div className="loading-card">Loading submission…</div>;
   const owner = review.owner; const name = review.ownerType === 'Lab' ? owner.labName : owner.clinicName; const email = review.ownerType === 'Lab' ? owner.email : owner.clinicEmail;
