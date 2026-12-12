@@ -57,10 +57,10 @@ export default function MarketingPage() {
   const [creditPacks, setCreditPacks] = useState([]);
   const [plansLoading, setPlansLoading] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
-  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
+  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, includesAnalytics: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
   const [showEditPlanModal, setShowEditPlanModal] = useState(false);
   const [, setEditingPlan] = useState(null);
-  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
+  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, includesAnalytics: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
   const [planSaving, setPlanSaving] = useState(false);
   const [editingCreditPack, setEditingCreditPack] = useState(null);
   const [showCreditPackModal, setShowCreditPackModal] = useState(false);
@@ -324,6 +324,7 @@ export default function MarketingPage() {
         monthlyIncludedCredits: Number(newPlanForm.monthlyIncludedCredits) || 0,
         isUnlimited: newPlanForm.isUnlimited || false,
         includesAi: Boolean(newPlanForm.includesAi),
+        includesAnalytics: Boolean(newPlanForm.includesAnalytics),
         storageLimitGb: newPlanForm.storageUnlimited ? null : storageGbOrNull(newPlanForm.storageLimitGb),
         storageUnlimited: Boolean(newPlanForm.storageUnlimited),
         allowedAdditionalStaff: storageGbOrNull(newPlanForm.allowedAdditionalStaff),
@@ -340,7 +341,7 @@ export default function MarketingPage() {
         });
       }
       setShowNewPlanModal(false);
-      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
+      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, includesAnalytics: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
       fetchPlansAndCreditPacks();
     } catch (err) {
       alert(err.message || 'Failed to create plan.');
@@ -352,6 +353,7 @@ export default function MarketingPage() {
   const openEditPlanModal = (planInfo, currentVersion) => {
     setEditingPlan({ planId: planInfo._id, code: planInfo.code });
     setEditPlanForm({
+      rollOutToSubscribers: false,
       planId: planInfo._id,
       code: planInfo.code,
       name: currentVersion.name || planInfo.name || '',
@@ -360,6 +362,7 @@ export default function MarketingPage() {
       monthlyIncludedCredits: currentVersion.monthlyIncludedCredits || 0,
       isUnlimited: currentVersion.isUnlimited || false,
       includesAi: Boolean(currentVersion.includesAi),
+      includesAnalytics: Boolean(currentVersion.includesAnalytics),
       storageLimitGb: currentVersion.storageLimitGb ?? '',
       storageUnlimited: Boolean(currentVersion.storageUnlimited),
       allowedAdditionalStaff: currentVersion.allowedAdditionalStaff ?? '',
@@ -382,6 +385,7 @@ export default function MarketingPage() {
           monthlyIncludedCredits: Number(editPlanForm.monthlyIncludedCredits) || 0,
           isUnlimited: editPlanForm.isUnlimited || false,
           includesAi: Boolean(editPlanForm.includesAi),
+          includesAnalytics: Boolean(editPlanForm.includesAnalytics),
           storageLimitGb: editPlanForm.storageUnlimited ? null : storageGbOrNull(editPlanForm.storageLimitGb),
           storageUnlimited: Boolean(editPlanForm.storageUnlimited),
           allowedAdditionalStaff: storageGbOrNull(editPlanForm.allowedAdditionalStaff),
@@ -396,10 +400,43 @@ export default function MarketingPage() {
         alert('Subscription plan updated and published successfully!');
         setShowEditPlanModal(false);
         setEditingPlan(null);
+        if (editPlanForm.rollOutToSubscribers) await rollOutPlanFeatures(draftRes.version._id);
         fetchPlansAndCreditPacks();
       }
     } catch (err) {
       alert(err.message || 'Failed to update plan version.');
+    } finally {
+      setPlanSaving(false);
+    }
+  };
+
+  // Gives a published version's Milo AI / Analytics to labs already on the plan (no payment, same term).
+  const rollOutPlanFeatures = async (versionId) => {
+    if (!versionId) return;
+    const path = `/api/admin/billing/plans/versions/${versionId}/feature-rollout`;
+    try {
+      const { rollout: preview } = await apiRequest(path);
+      if (!preview.features.length) {
+        alert('This version includes neither Milo AI nor Analytics, so there is nothing to give to current subscribers.');
+        return;
+      }
+      const names = preview.features.map((f) => f.label).join(' and ');
+      if (!preview.totalLabs) {
+        alert(`Every lab currently on "${preview.planName}" already has ${names}.`);
+        return;
+      }
+      const lines = preview.features.filter((f) => f.labs > 0).map((f) => `• ${f.label}: ${f.labs} lab${f.labs === 1 ? '' : 's'}`).join('\n');
+      const ok = window.confirm(
+        `Give these features to labs currently on "${preview.planName}"?\n\n${lines}\n\n` +
+        'They get them now, at no charge. Their price, credits, storage and end date stay as they bought them. This cannot be undone here.'
+      );
+      if (!ok) return;
+      setPlanSaving(true);
+      const result = await apiRequest(path, { method: 'POST' });
+      const skipped = result.rollout?.skippedOldTerms;
+      alert(`${result.message}${skipped ? `\n\n${skipped} older subscription${skipped === 1 ? ' was' : 's were'} bought before plan details were saved and ${skipped === 1 ? 'was' : 'were'} not changed.` : ''}`);
+    } catch (err) {
+      alert(err.message || 'Failed to give features to current subscribers.');
     } finally {
       setPlanSaving(false);
     }
@@ -1435,6 +1472,7 @@ export default function MarketingPage() {
                     <th>Monthly Price (NPR)</th>
                     <th>Included Credits</th>
                     <th>AI Included</th>
+                    <th>Analytics</th>
                     <th>Storage</th>
                     <th>Staff</th>
                     <th>Display Order</th>
@@ -1445,11 +1483,11 @@ export default function MarketingPage() {
                 <tbody>
                   {plansLoading ? (
                     <tr>
-                      <td colSpan="9" className="empty">Loading subscription plans...</td>
+                      <td colSpan="11" className="empty">Loading subscription plans...</td>
                     </tr>
                   ) : plans.length === 0 ? (
                     <tr>
-                      <td colSpan="10" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
+                      <td colSpan="11" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
                     </tr>
                   ) : (
                     plans.map((item) => {
@@ -1466,6 +1504,17 @@ export default function MarketingPage() {
                             {ver.includesAi ? (
                               <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#E0F2FE', color: '#0369A1', fontWeight: '700' }}>
                                 ✨ Yes
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#F1F5F9', color: '#64748B' }}>
+                                No
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {ver.includesAnalytics ? (
+                              <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#E0F2FE', color: '#0369A1', fontWeight: '700' }}>
+                                📊 Yes
                               </span>
                             ) : (
                               <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#F1F5F9', color: '#64748B' }}>
@@ -1514,6 +1563,26 @@ export default function MarketingPage() {
                               >
                                 Edit Price / Version
                               </button>
+                              {!planInfo.isArchived && ver.status === 'published' && (ver.includesAi || ver.includesAnalytics) && (
+                                <button
+                                  type="button"
+                                  onClick={() => rollOutPlanFeatures(ver._id)}
+                                  disabled={planSaving}
+                                  title="Give this version's Milo AI / Analytics to labs already on the plan"
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: '12px',
+                                    borderRadius: '4px',
+                                    border: '1px solid #0A5F67',
+                                    backgroundColor: '#F0F9FA',
+                                    color: '#0A5F67',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  Give Features to Subscribers
+                                </button>
+                              )}
                               {!planInfo.isArchived && (
                                 <button
                                   type="button"
@@ -1811,6 +1880,18 @@ export default function MarketingPage() {
                     </label>
                   </div>
 
+                  <div style={{ margin: '10px 0' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={newPlanForm.includesAnalytics}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, includesAnalytics: e.target.checked })}
+                      />
+                      <span style={{ fontWeight: '600', color: '#0E7C86' }}>📊 Includes Analytics</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Monthly and yearly charts of cases, materials, work types and milling.</div>
+                  </div>
+
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
                     <button
                       type="button"
@@ -1989,6 +2070,32 @@ export default function MarketingPage() {
                       <span style={{ fontWeight: '600', color: '#0E7C86' }}>✨ Includes DLabMate AI Feature</span>
                     </label>
                   </div>
+
+                  <div style={{ margin: '10px 0' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={editPlanForm.includesAnalytics}
+                        onChange={(e) => setEditPlanForm({ ...editPlanForm, includesAnalytics: e.target.checked })}
+                      />
+                      <span style={{ fontWeight: '600', color: '#0E7C86' }}>📊 Includes Analytics</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Monthly and yearly charts of cases, materials, work types and milling. New buyers get it; to give it to labs already on this plan, tick the box below.</div>
+                  </div>
+
+                  {(editPlanForm.includesAi || editPlanForm.includesAnalytics) && (
+                    <div style={{ margin: '10px 0', padding: '10px 12px', borderRadius: '8px', background: '#F0F9FA', border: '1px solid #CDE7EA' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editPlanForm.rollOutToSubscribers)}
+                          onChange={(e) => setEditPlanForm({ ...editPlanForm, rollOutToSubscribers: e.target.checked })}
+                        />
+                        <span style={{ fontWeight: '600', color: '#0A5F67' }}>Also give the new features to labs already on this plan</span>
+                      </label>
+                      <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Milo AI / Analytics are switched on for current subscribers right away, at no charge. Their price, credits, storage and end date don't change. You'll see how many labs before it is applied.</div>
+                    </div>
+                  )}
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
                     <button
