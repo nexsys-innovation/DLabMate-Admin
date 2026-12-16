@@ -17,7 +17,7 @@ const review = {
 };
 
 describe('VerificationReviewPage', () => {
-  beforeEach(() => { jest.clearAllMocks(); apiRequest.mockResolvedValue({ review }); });
+  beforeEach(() => { jest.clearAllMocks(); window.confirm = jest.fn(() => true); apiRequest.mockResolvedValue({ review }); });
 
   test('requires a rejection reason before calling the review API', async () => {
     render(<VerificationReviewPage />);
