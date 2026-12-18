@@ -32,9 +32,9 @@ const App = () => (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/dashboard" element={<Shell><DashboardPage /></Shell>} />
-      <Route path="/labs" element={<Shell><DirectoryPage type="lab" /></Shell>} />
+      <Route path="/labs" element={<Shell><DirectoryPage key="lab" type="lab" /></Shell>} />
       <Route path="/labs/:id" element={<Shell><EntityDetailPage type="lab" /></Shell>} />
-      <Route path="/clinics" element={<Shell><DirectoryPage type="clinic" /></Shell>} />
+      <Route path="/clinics" element={<Shell><DirectoryPage key="clinic" type="clinic" /></Shell>} />
       <Route path="/clinics/:id" element={<Shell><EntityDetailPage type="clinic" /></Shell>} />
       <Route path="/clinics/new" element={<Shell><AddClinicPage /></Shell>} />
       <Route path="/verification" element={<Shell><VerificationQueuePage /></Shell>} />
