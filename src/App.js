@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AdminLayout from './components/AdminLayout';
+import AppErrorBoundary from './components/AppErrorBoundary';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import DirectoryPage from './pages/DirectoryPage';
@@ -22,16 +23,18 @@ const Protected = ({ children }) => {
     : <Navigate to="/login" state={{ from: location }} replace />;
 };
 
-const Shell = ({ children }) => <Protected><AdminLayout>{children}</AdminLayout></Protected>;
+// A page that crashes shows a recovery card inside the layout, so the sidebar keeps working.
+const Shell = ({ children }) => <Protected><AdminLayout><AppErrorBoundary>{children}</AppErrorBoundary></AdminLayout></Protected>;
 
 const App = () => (
   <BrowserRouter>
+    <AppErrorBoundary>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/dashboard" element={<Shell><DashboardPage /></Shell>} />
-      <Route path="/labs" element={<Shell><DirectoryPage type="lab" /></Shell>} />
+      <Route path="/labs" element={<Shell><DirectoryPage key="lab" type="lab" /></Shell>} />
       <Route path="/labs/:id" element={<Shell><EntityDetailPage type="lab" /></Shell>} />
-      <Route path="/clinics" element={<Shell><DirectoryPage type="clinic" /></Shell>} />
+      <Route path="/clinics" element={<Shell><DirectoryPage key="clinic" type="clinic" /></Shell>} />
       <Route path="/clinics/:id" element={<Shell><EntityDetailPage type="clinic" /></Shell>} />
       <Route path="/clinics/new" element={<Shell><AddClinicPage /></Shell>} />
       <Route path="/verification" element={<Shell><VerificationQueuePage /></Shell>} />
@@ -44,6 +47,7 @@ const App = () => (
       <Route path="/marketing" element={<Shell><MarketingPage /></Shell>} />
       <Route path="*" element={<Navigate to={localStorage.getItem('adminToken') ? '/dashboard' : '/login'} replace />} />
     </Routes>
+    </AppErrorBoundary>
   </BrowserRouter>
 );
 

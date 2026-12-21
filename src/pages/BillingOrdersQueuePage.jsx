@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw } from 'lucide-react';
 import PaymentRecordModal from '../components/PaymentRecordModal';
 import ErrorBoundary from '../components/ErrorBoundary';
+import ListPager from '../components/ListPager';
 
 import { API_BASE_URL as API_BASE } from '../api';
 
@@ -9,6 +10,8 @@ const BillingOrdersQueuePage = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('payment_submitted');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [feedback, setFeedback] = useState(null);
@@ -21,20 +24,26 @@ const BillingOrdersQueuePage = () => {
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const url = `${API_BASE}/api/admin/billing/orders${filterStatus ? `?status=${filterStatus}` : ''}`;
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (filterStatus) params.set('status', filterStatus);
+      const url = `${API_BASE}/api/admin/billing/orders?${params}`;
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
       if (data.success) {
+        const totalPages = data.pagination?.totalPages || 1;
+        // Verifying or rejecting the last order on the last page empties it: go back one page.
+        if (page > totalPages) { setPage(totalPages); return; }
         setOrders(data.orders || []);
+        setPagination(data.pagination || null);
       }
     } catch (err) {
       console.error("Failed to fetch billing orders:", err);
     } finally {
       setLoading(false);
     }
-  }, [filterStatus, token]);
+  }, [filterStatus, page, token]);
 
   useEffect(() => {
     fetchOrders();
@@ -165,7 +174,7 @@ const BillingOrdersQueuePage = () => {
         {['payment_submitted', 'pending_payment', 'paid', 'payment_failed', 'refunded', ''].map((st) => (
           <button
             key={st}
-            onClick={() => setFilterStatus(st)}
+            onClick={() => { setFilterStatus(st); setPage(1); }}
             style={{
               padding: '8px 16px',
               borderRadius: '999px',
@@ -325,6 +334,7 @@ const BillingOrdersQueuePage = () => {
           </tbody>
         </table>
       </div>
+      <ListPager page={page} totalPages={pagination?.totalPages} totalItems={pagination?.totalItems} itemLabel="orders" onChange={setPage} disabled={loading} />
 
       {/* Reject Modal */}
       {rejectingId && (

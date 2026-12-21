@@ -24,3 +24,4 @@
 .guide-update-text { margin-top: 6px; padding: 10px 12px; background: #fff; border: 1px solid #fde68a; border-radius: 8px; color: #334155; }
 .guide-update-text p { margin: 0 0 6px; }
 .guide-update-text pre { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.6; }
+.list-pager { display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:16px;color:var(--muted);font-size:14px; }.list-pager button { min-height:36px;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:#fff;color:var(--teal);font-weight:700;cursor:pointer; }.list-pager button:disabled { color:var(--muted);cursor:default;opacity:.6; }

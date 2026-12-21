@@ -33,6 +33,28 @@ const EntityDetailPage = ({ type }) => {
     </header>
     <div className="detail-grid"><section className="data-panel"><h2>Account details</h2><dl><dt>Location</dt><dd>{entity.location}</dd><dt>Contact</dt><dd>{entity.contactNumber}</dd><dt>Account status</dt><dd>{entity.status}</dd><dt>Joined</dt><dd>{new Date(entity.createdAt).toLocaleDateString()}</dd></dl></section>
       <section className="data-panel"><h2>Case activity</h2><div className="case-counts"><div><strong>{data.caseCounts.total}</strong><span>Total</span></div><div><strong>{data.caseCounts.regular}</strong><span>Regular</span></div><div><strong>{data.caseCounts.surgical}</strong><span>Surgical</span></div></div></section></div>
+    {type === 'lab' && Array.isArray(data.team) && (
+      <section className="data-panel">
+        <h2>Team</h2>
+        {data.staffLimit && <p>Staff: {data.staffLimit.used} of {data.staffLimit.allowed}{data.staffLimit.overLimit ? ' (over the plan limit)' : ''}</p>}
+        {data.team.length ? (
+          <table className="data-table">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
+            <tbody>
+              {data.team.map((member) => (
+                <tr key={member.membershipId}>
+                  <td>{member.name || '—'}</td>
+                  <td>{member.email || '—'}</td>
+                  <td>{member.roleLabel}</td>
+                  <td>{member.status}</td>
+                  <td>{member.lastLoginAt ? new Date(member.lastLoginAt).toLocaleDateString() : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p>No owner login yet (this lab has not signed in since team accounts were introduced).</p>}
+      </section>
+    )}
     <section className="data-panel"><h2>Verification history</h2>{data.verificationHistory.length ? data.verificationHistory.map((submission) => <div className="history-row" key={submission._id}><span>Submission {submission.version}</span><span className={`status ${submission.status.toLowerCase().replaceAll(' ', '-')}`}>{submission.status}</span><span>{new Date(submission.submittedAt).toLocaleString()}</span></div>) : <p>No submissions yet.</p>}</section></>;
 };
 export default EntityDetailPage;

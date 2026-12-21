@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
+import StaffLimitSettingsCard from '../components/StaffLimitSettingsCard';
 
 export default function MarketingPage() {
   const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'settings' | 'faqs' | 'pages' | 'plans'
@@ -56,10 +57,10 @@ export default function MarketingPage() {
   const [creditPacks, setCreditPacks] = useState([]);
   const [plansLoading, setPlansLoading] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
-  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
+  const [newPlanForm, setNewPlanForm] = useState({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, includesAnalytics: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
   const [showEditPlanModal, setShowEditPlanModal] = useState(false);
   const [, setEditingPlan] = useState(null);
-  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
+  const [editPlanForm, setEditPlanForm] = useState({ planId: '', code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, includesAnalytics: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
   const [planSaving, setPlanSaving] = useState(false);
   const [editingCreditPack, setEditingCreditPack] = useState(null);
   const [showCreditPackModal, setShowCreditPackModal] = useState(false);
@@ -323,7 +324,10 @@ export default function MarketingPage() {
         monthlyIncludedCredits: Number(newPlanForm.monthlyIncludedCredits) || 0,
         isUnlimited: newPlanForm.isUnlimited || false,
         includesAi: Boolean(newPlanForm.includesAi),
-        storageLimitGb: storageGbOrNull(newPlanForm.storageLimitGb),
+        includesAnalytics: Boolean(newPlanForm.includesAnalytics),
+        storageLimitGb: newPlanForm.storageUnlimited ? null : storageGbOrNull(newPlanForm.storageLimitGb),
+        storageUnlimited: Boolean(newPlanForm.storageUnlimited),
+        allowedAdditionalStaff: storageGbOrNull(newPlanForm.allowedAdditionalStaff),
         displayOrder: Number(newPlanForm.displayOrder) || 1,
       };
       const data = await apiRequest('/api/admin/billing/plans', {
@@ -337,7 +341,7 @@ export default function MarketingPage() {
         });
       }
       setShowNewPlanModal(false);
-      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, storageLimitGb: '', displayOrder: 1 });
+      setNewPlanForm({ code: '', name: '', description: '', monthlyPriceNpr: 1899, monthlyIncludedCredits: 300, isUnlimited: false, includesAi: false, includesAnalytics: false, storageLimitGb: '', storageUnlimited: false, allowedAdditionalStaff: '', displayOrder: 1 });
       fetchPlansAndCreditPacks();
     } catch (err) {
       alert(err.message || 'Failed to create plan.');
@@ -349,6 +353,7 @@ export default function MarketingPage() {
   const openEditPlanModal = (planInfo, currentVersion) => {
     setEditingPlan({ planId: planInfo._id, code: planInfo.code });
     setEditPlanForm({
+      rollOutToSubscribers: false,
       planId: planInfo._id,
       code: planInfo.code,
       name: currentVersion.name || planInfo.name || '',
@@ -357,7 +362,10 @@ export default function MarketingPage() {
       monthlyIncludedCredits: currentVersion.monthlyIncludedCredits || 0,
       isUnlimited: currentVersion.isUnlimited || false,
       includesAi: Boolean(currentVersion.includesAi),
+      includesAnalytics: Boolean(currentVersion.includesAnalytics),
       storageLimitGb: currentVersion.storageLimitGb ?? '',
+      storageUnlimited: Boolean(currentVersion.storageUnlimited),
+      allowedAdditionalStaff: currentVersion.allowedAdditionalStaff ?? '',
       displayOrder: currentVersion.displayOrder || 1,
     });
     setShowEditPlanModal(true);
@@ -377,7 +385,10 @@ export default function MarketingPage() {
           monthlyIncludedCredits: Number(editPlanForm.monthlyIncludedCredits) || 0,
           isUnlimited: editPlanForm.isUnlimited || false,
           includesAi: Boolean(editPlanForm.includesAi),
-          storageLimitGb: storageGbOrNull(editPlanForm.storageLimitGb),
+          includesAnalytics: Boolean(editPlanForm.includesAnalytics),
+          storageLimitGb: editPlanForm.storageUnlimited ? null : storageGbOrNull(editPlanForm.storageLimitGb),
+          storageUnlimited: Boolean(editPlanForm.storageUnlimited),
+          allowedAdditionalStaff: storageGbOrNull(editPlanForm.allowedAdditionalStaff),
           displayOrder: Number(editPlanForm.displayOrder) || 1,
         }),
       });
@@ -389,10 +400,43 @@ export default function MarketingPage() {
         alert('Subscription plan updated and published successfully!');
         setShowEditPlanModal(false);
         setEditingPlan(null);
+        if (editPlanForm.rollOutToSubscribers) await rollOutPlanFeatures(draftRes.version._id);
         fetchPlansAndCreditPacks();
       }
     } catch (err) {
       alert(err.message || 'Failed to update plan version.');
+    } finally {
+      setPlanSaving(false);
+    }
+  };
+
+  // Gives a published version's Milo AI / Analytics to labs already on the plan (no payment, same term).
+  const rollOutPlanFeatures = async (versionId) => {
+    if (!versionId) return;
+    const path = `/api/admin/billing/plans/versions/${versionId}/feature-rollout`;
+    try {
+      const { rollout: preview } = await apiRequest(path);
+      if (!preview.features.length) {
+        alert('This version includes neither Milo AI nor Analytics, so there is nothing to give to current subscribers.');
+        return;
+      }
+      const names = preview.features.map((f) => f.label).join(' and ');
+      if (!preview.totalLabs) {
+        alert(`Every lab currently on "${preview.planName}" already has ${names}.`);
+        return;
+      }
+      const lines = preview.features.filter((f) => f.labs > 0).map((f) => `• ${f.label}: ${f.labs} lab${f.labs === 1 ? '' : 's'}`).join('\n');
+      const ok = window.confirm(
+        `Give these features to labs currently on "${preview.planName}"?\n\n${lines}\n\n` +
+        'They get them now, at no charge. Their price, credits, storage and end date stay as they bought them. This cannot be undone here.'
+      );
+      if (!ok) return;
+      setPlanSaving(true);
+      const result = await apiRequest(path, { method: 'POST' });
+      const skipped = result.rollout?.skippedOldTerms;
+      alert(`${result.message}${skipped ? `\n\n${skipped} older subscription${skipped === 1 ? ' was' : 's were'} bought before plan details were saved and ${skipped === 1 ? 'was' : 'were'} not changed.` : ''}`);
+    } catch (err) {
+      alert(err.message || 'Failed to give features to current subscribers.');
     } finally {
       setPlanSaving(false);
     }
@@ -454,7 +498,7 @@ export default function MarketingPage() {
       <header className="page-header">
         <div>
           <h2>Marketing & Billing Content Management</h2>
-          <p className="subtitle">Manage website leads, site settings, FAQs, CMS pages, subscription plans, and top-up credit packs directly from MongoDB.</p>
+          <p className="subtitle">Manage website leads, site settings, FAQs, CMS pages and subscription plans.</p>
         </div>
       </header>
 
@@ -1390,6 +1434,7 @@ export default function MarketingPage() {
       {/* --- TAB 5: PLANS & CREDIT TOP-UPS --- */}
       {activeTab === 'plans' && (
         <section className="data-panel" style={{ padding: '24px' }}>
+          <StaffLimitSettingsCard />
           {/* Subscription Plans Section */}
           <div style={{ marginBottom: '32px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -1427,7 +1472,9 @@ export default function MarketingPage() {
                     <th>Monthly Price (NPR)</th>
                     <th>Included Credits</th>
                     <th>AI Included</th>
+                    <th>Analytics</th>
                     <th>Storage</th>
+                    <th>Staff</th>
                     <th>Display Order</th>
                     <th>Active Version</th>
                     <th>Actions</th>
@@ -1436,11 +1483,11 @@ export default function MarketingPage() {
                 <tbody>
                   {plansLoading ? (
                     <tr>
-                      <td colSpan="9" className="empty">Loading subscription plans...</td>
+                      <td colSpan="11" className="empty">Loading subscription plans...</td>
                     </tr>
                   ) : plans.length === 0 ? (
                     <tr>
-                      <td colSpan="9" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
+                      <td colSpan="11" className="empty">No subscription plans found. Click "Create New Plan" to add one.</td>
                     </tr>
                   ) : (
                     plans.map((item) => {
@@ -1464,7 +1511,19 @@ export default function MarketingPage() {
                               </span>
                             )}
                           </td>
-                          <td>{ver.storageLimitGb === null || ver.storageLimitGb === undefined ? <span style={{ color: '#B45309' }}>Not set</span> : `${ver.storageLimitGb} GB`}</td>
+                          <td>
+                            {ver.includesAnalytics ? (
+                              <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#E0F2FE', color: '#0369A1', fontWeight: '700' }}>
+                                📊 Yes
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#F1F5F9', color: '#64748B' }}>
+                                No
+                              </span>
+                            )}
+                          </td>
+                          <td>{ver.storageUnlimited ? 'Unlimited (fair use)' : ver.storageLimitGb === null || ver.storageLimitGb === undefined ? <span style={{ color: '#B45309' }}>Not set</span> : `${ver.storageLimitGb} GB`}</td>
+                          <td>{ver.allowedAdditionalStaff === null || ver.allowedAdditionalStaff === undefined ? <span style={{ color: '#B45309' }} title="Not set means no staff logins">Not set (0)</span> : ver.allowedAdditionalStaff}</td>
                           <td>{ver.displayOrder || 1}</td>
                           <td>
                             {planInfo.isArchived ? (
@@ -1504,6 +1563,26 @@ export default function MarketingPage() {
                               >
                                 Edit Price / Version
                               </button>
+                              {!planInfo.isArchived && ver.status === 'published' && (ver.includesAi || ver.includesAnalytics) && (
+                                <button
+                                  type="button"
+                                  onClick={() => rollOutPlanFeatures(ver._id)}
+                                  disabled={planSaving}
+                                  title="Give this version's Milo AI / Analytics to labs already on the plan"
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: '12px',
+                                    borderRadius: '4px',
+                                    border: '1px solid #0A5F67',
+                                    backgroundColor: '#F0F9FA',
+                                    color: '#0A5F67',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  Give Features to Subscribers
+                                </button>
+                              )}
                               {!planInfo.isArchived && (
                                 <button
                                   type="button"
@@ -1756,13 +1835,38 @@ export default function MarketingPage() {
                       type="number"
                       min="0"
                       step="1"
-                      value={newPlanForm.storageLimitGb}
+                      value={newPlanForm.storageUnlimited ? '' : newPlanForm.storageLimitGb}
                       onChange={(e) => setNewPlanForm({ ...newPlanForm, storageLimitGb: e.target.value })}
-                      placeholder="e.g. 60 (0 = no uploads)"
+                      placeholder={newPlanForm.storageUnlimited ? 'Unlimited (fair use)' : 'e.g. 60 (0 = no uploads)'}
                       style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
-                      required
+                      disabled={newPlanForm.storageUnlimited}
+                      required={!newPlanForm.storageUnlimited}
                     />
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer', marginTop: '6px' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(newPlanForm.storageUnlimited)}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, storageUnlimited: e.target.checked })}
+                      />
+                      <span>Unlimited storage (fair use)</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Labs see "Unlimited". Uploads still stop at the hidden fair-use cap (STORAGE_FAIR_USE_GB on the server, 2,000 GB by default).</div>
                     <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="newPlanForm-staff" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>Allowed Staff (besides the owner)</label>
+                    <input
+                      id="newPlanForm-staff"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={newPlanForm.allowedAdditionalStaff}
+                      onChange={(e) => setNewPlanForm({ ...newPlanForm, allowedAdditionalStaff: e.target.value })}
+                      placeholder="e.g. 5 (empty or 0 = no staff logins)"
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
+                    />
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Staff logins a lab on this plan may add (Lab Team Accounts). Labs already subscribed keep their number until they renew; if a renewal lowers it, the owner gets 7 days to remove staff.</div>
                   </div>
 
                   <div style={{ margin: '10px 0' }}>
@@ -1774,6 +1878,18 @@ export default function MarketingPage() {
                       />
                       <span style={{ fontWeight: '600', color: '#0E7C86' }}>✨ Includes DLabMate AI Feature</span>
                     </label>
+                  </div>
+
+                  <div style={{ margin: '10px 0' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={newPlanForm.includesAnalytics}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, includesAnalytics: e.target.checked })}
+                      />
+                      <span style={{ fontWeight: '600', color: '#0E7C86' }}>📊 Includes Analytics</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Monthly and yearly charts of cases, materials, work types and milling.</div>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
@@ -1910,13 +2026,38 @@ export default function MarketingPage() {
                       type="number"
                       min="0"
                       step="1"
-                      value={editPlanForm.storageLimitGb}
+                      value={editPlanForm.storageUnlimited ? '' : editPlanForm.storageLimitGb}
                       onChange={(e) => setEditPlanForm({ ...editPlanForm, storageLimitGb: e.target.value })}
-                      placeholder="e.g. 60 (0 = no uploads)"
+                      placeholder={editPlanForm.storageUnlimited ? 'Unlimited (fair use)' : 'e.g. 60 (0 = no uploads)'}
                       style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
-                      required
+                      disabled={editPlanForm.storageUnlimited}
+                      required={!editPlanForm.storageUnlimited}
                     />
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer', marginTop: '6px' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editPlanForm.storageUnlimited)}
+                        onChange={(e) => setEditPlanForm({ ...editPlanForm, storageUnlimited: e.target.checked })}
+                      />
+                      <span>Unlimited storage (fair use)</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Labs see "Unlimited". Uploads still stop at the hidden fair-use cap (STORAGE_FAIR_USE_GB on the server, 2,000 GB by default).</div>
                     <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Saving creates a new plan version. Labs already subscribed keep their current storage until they renew.</div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="editPlanForm-staff" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>Allowed Staff (besides the owner)</label>
+                    <input
+                      id="editPlanForm-staff"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={editPlanForm.allowedAdditionalStaff}
+                      onChange={(e) => setEditPlanForm({ ...editPlanForm, allowedAdditionalStaff: e.target.value })}
+                      placeholder="e.g. 5 (empty or 0 = no staff logins)"
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }}
+                    />
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Staff logins a lab on this plan may add (Lab Team Accounts). Labs already subscribed keep their number until they renew; if a renewal lowers it, the owner gets 7 days to remove staff.</div>
                   </div>
 
                   <div style={{ margin: '10px 0' }}>
@@ -1929,6 +2070,32 @@ export default function MarketingPage() {
                       <span style={{ fontWeight: '600', color: '#0E7C86' }}>✨ Includes DLabMate AI Feature</span>
                     </label>
                   </div>
+
+                  <div style={{ margin: '10px 0' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={editPlanForm.includesAnalytics}
+                        onChange={(e) => setEditPlanForm({ ...editPlanForm, includesAnalytics: e.target.checked })}
+                      />
+                      <span style={{ fontWeight: '600', color: '#0E7C86' }}>📊 Includes Analytics</span>
+                    </label>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Monthly and yearly charts of cases, materials, work types and milling. New buyers get it; to give it to labs already on this plan, tick the box below.</div>
+                  </div>
+
+                  {(editPlanForm.includesAi || editPlanForm.includesAnalytics) && (
+                    <div style={{ margin: '10px 0', padding: '10px 12px', borderRadius: '8px', background: '#F0F9FA', border: '1px solid #CDE7EA' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editPlanForm.rollOutToSubscribers)}
+                          onChange={(e) => setEditPlanForm({ ...editPlanForm, rollOutToSubscribers: e.target.checked })}
+                        />
+                        <span style={{ fontWeight: '600', color: '#0A5F67' }}>Also give the new features to labs already on this plan</span>
+                      </label>
+                      <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>Milo AI / Analytics are switched on for current subscribers right away, at no charge. Their price, credits, storage and end date don't change. You'll see how many labs before it is applied.</div>
+                    </div>
+                  )}
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
                     <button
